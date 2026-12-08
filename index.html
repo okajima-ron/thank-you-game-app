@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>パステル ブロック崩し Ver2</title>
+  <style>
+    /* ==========================================
+       ベーススタイル：パステル・ドット絵デジタル手帳風
+       ========================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      background-color: #f4ebff;
+      background-image:
+        radial-gradient(#e4d2fa 1.5px, transparent 1.5px),
+        radial-gradient(#ffe3ef 1.5px, #f7f0ff 1.5px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      color: #4a3447;
+      font-family: 'Courier New', 'Hiragino Maru Gothic ProN', 'Rounded Mplus 1c', 'Meiryo', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding: 12px;
+    }
+
+    /* ゲーム画面＋スマホ操作ボタンをまとめるラッパー */
+    #game-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: 400px;
+      max-width: 100%;
+    }
+
+    /* 400x600の携帯ゲーム機風コンテナ */
+    #game-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 400 / 600;
+      max-height: calc(100vh - 92px);
+      background-color: #fff6e8;
+      border: 4px solid #4a3447;
+      border-radius: 16px;
+      box-shadow:
+        0 8px 0 #d3b3f6,
+        0 12px 24px rgba(74, 52, 71, 0.22);
+      overflow: hidden;
+    }
+
+    /* 描画用Canvas（ドット絵をくっきり表示） */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      touch-action: none;
+    }
+
+    /* ==========================================
+       上部HUD（ミント背景＋ラベンダー市松ボーダー）
+       ========================================== */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 52px;
+      padding: 0 10px 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: #e2f6ec;
+      z-index: 10;
+    }
+
+    /* イラスト上部のラベンダー市松模様ボーダーを再現 */
+    #hud::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      height: 8px;
+      background-image:
+        linear-gradient(45deg, #d3b3f6 25%, transparent 25%),
+        linear-gradient(-45deg, #d3b3f6 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #d3b3f6 75%),
+        linear-gradient(-45deg, transparent 75%, #d3b3f6 75%);
+      background-size: 8px 8px;
+      background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+      background-color: #f2e5ff;
+      border-top: 2px solid #4a3447;
+      border-bottom: 2px solid #4a3447;
+    }
+
+    .hud-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .heart-icons {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .heart-svg {
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .heart-svg.lost {
+      opacity: 0.22;
+      filter: grayscale(100%);
+      transform: scale(0.88);
+    }
+
+    .level-box,
+    .score-box {
+      background-color: #fffdf7;
+      border: 2px solid #4a3447;
+      border-radius: 8px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      color: #4a3447;
+      box-shadow: 0 2px 0 #c7ebd9;
+      white-space: nowrap;
+    }
+
+    .level-box span {
+      color: #8a5cd6;
+      margin-left: 2px;
+    }
+
+    .score-box span {
+      color: #e65c9c;
+      margin-left: 3px;
+    }
+
+    .hud-btn {
+      background-color: #fffdf7;
+      color: #4a3447;
+      border: 2px solid #4a3447;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 900;
+      font-family: inherit;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #4a3447;
+      white-space: nowrap;
+      transition: background-color 0.12s ease, transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .hud-btn:hover {
+      background-color: #ff99c8;
+      color: #ffffff;
+    }
+
+    .hud-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #4a3447;
+    }
+
+    /* ==========================================
+       スマホ向け左右操作ボタン
+       ========================================== */
+    #mobile-controls {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .ctrl-btn {
+      flex: 1;
+      height: 54px;
+      background-color: #fffdf7;
+      color: #4a3447;
+      border: 3px solid #4a3447;
+      border-radius: 14px;
+      font-size: 22px;
+      font-weight: 900;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      box-shadow:
+        inset 0 3px 0 #f2e5ff,
+        0 4px 0 #4a3447;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.08s ease;
+    }
+
+    .ctrl-btn .ctrl-label {
+      font-size: 12px;
+      letter-spacing: 1px;
+    }
+
+    .ctrl-btn:active,
+    .ctrl-btn.pressed {
+      background-color: #ffc4e1;
+      transform: translateY(3px);
+      box-shadow:
+        inset 0 2px 0 #ff99c8,
+        0 1px 0 #4a3447;
+    }
+
+    /* ==========================================
+       スタート・ゲームオーバー・クリア オーバーレイ
+       ========================================== */
+    #overlay {
+      position: absolute;
+      top: 52px;
+      left: 0;
+      width: 100%;
+      height: calc(100% - 52px);
+      background: rgba(255, 246, 232, 0.78);
+      backdrop-filter: blur(3px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 20;
+      transition: opacity 0.2s ease;
+    }
+
+    #overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* イラストの「きせかえ」パネル風ダイアログ */
+    .pixel-dialog {
+      position: relative;
+      width: 100%;
+      max-width: 320px;
+      background-color: #fff6e8;
+      border: 3px solid #4a3447;
+      border-radius: 14px;
+      padding: 28px 20px 22px;
+      text-align: center;
+      box-shadow:
+        inset 0 0 0 3px #f2e5ff,
+        0 6px 0 #d3b3f6,
+        0 10px 20px rgba(74, 52, 71, 0.18);
+    }
+
+    /* 上部のピンクバッジ */
+    .dialog-badge {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: #ff99c8;
+      color: #ffffff;
+      border: 2px solid #4a3447;
+      border-radius: 999px;
+      padding: 3px 16px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      white-space: nowrap;
+      box-shadow: 0 2px 0 #4a3447;
+    }
+
+    .mascot-row {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 14px;
+      margin-bottom: 10px;
+    }
+
+    #overlay-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      line-height: 1.35;
+      color: #4a3447;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 0 #ffc4e1;
+      white-space: nowrap;
+    }
+
+    #overlay-sub {
+      font-size: 13px;
+      color: #6b5267;
+      margin-bottom: 20px;
+      line-height: 1.7;
+      font-weight: 700;
+    }
+
+    .final-score-pill {
+      display: inline-block;
+      margin-top: 8px;
+      background-color: #fffdf7;
+      border: 2px solid #4a3447;
+      border-radius: 10px;
+      padding: 4px 18px;
+      font-size: 22px;
+      font-weight: 900;
+      color: #e65c9c;
+      box-shadow: 0 3px 0 #ffd1a9;
+    }
+
+    .main-btn {
+      background-color: #ff99c8;
+      color: #ffffff;
+      border: 3px solid #4a3447;
+      border-radius: 12px;
+      padding: 11px 32px;
+      font-size: 16px;
+      font-weight: 900;
+      font-family: inherit;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      box-shadow:
+        inset 0 3px 0 #ffc4e1,
+        0 4px 0 #4a3447;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+    }
+
+    .main-btn:hover {
+      background-color: #ff80ba;
+    }
+
+    .main-btn:active {
+      transform: translateY(3px);
+      box-shadow:
+        inset 0 2px 0 #ffc4e1,
+        0 1px 0 #4a3447;
+    }
+
+    .control-hint {
+      margin-top: 14px;
+      font-size: 11px;
+      color: #8c7088;
+      font-weight: 700;
+    }
+  
+/* 応援隊：操作ボタンの外側に専用通路を確保 */
+#game-wrapper {position:relative; padding-bottom:76px;}
+#game-container {max-height:calc(100vh - 168px);}
+.cheer-member {position:absolute;z-index:12;pointer-events:none;width:44px;height:54px;opacity:0;left:-52px;top:55px;--lag:0s;}
+.cheer-member img,.cheer-member svg {width:100%;height:100%;object-fit:contain;image-rendering:pixelated;animation:cheer-step .34s steps(2,end) infinite;animation-delay:var(--lag);}
+#cheer-avatar {--lag:-3s;}
+#cheer-chick {--lag:-1.5s;}
+#cheer-bear {--lag:0s;}
+#cheer-chick svg,#cheer-bear svg {width:72%;height:72%;position:absolute;bottom:0;left:14%;}
+#game-wrapper:has(#overlay.hidden) .cheer-member {opacity:1;animation:cheer-tour 19s linear infinite;animation-delay:var(--lag);}
+@keyframes cheer-step {0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-4px) rotate(3deg)}}
+@keyframes cheer-tour {0%,100%{left:-52px;top:-64px}30%{left:-52px;top:calc(100% - 60px)}50%{left:calc(100% + 8px);top:calc(100% - 60px)}80%{left:calc(100% + 8px);top:-64px}}
+@media(min-width:541px){body{padding-top:76px;} #game-container{max-height:calc(100vh - 232px);}}
+@media(max-width:540px){.cheer-member{width:28px;height:36px;top:auto;bottom:12px;left:8px;}#cheer-avatar{--lag:-2s;}#cheer-chick{--lag:-1s;}#game-wrapper:has(#overlay.hidden) .cheer-member{animation:cheer-mobile 12s linear infinite;animation-delay:var(--lag);}@keyframes cheer-mobile{0%{left:8px;opacity:0}5%{opacity:1}95%{opacity:1}100%{left:calc(100% - 36px);opacity:0}}}
+@media(prefers-reduced-motion:reduce){#game-wrapper:has(#overlay.hidden) .cheer-member,.cheer-member img,.cheer-member svg{animation:none;top:auto;bottom:12px;left:calc(50% - 22px);}#cheer-chick{transform:translateX(46px)}#cheer-bear{transform:translateX(92px)}}
+    .thankyou-message { color: #d94f91; }
+  </style>
+</head>
+<body>
+
+  <div id="game-wrapper">
+    <div id="cheer-avatar" class="cheer-member" aria-hidden="true"><img alt="" src="data:image/png;base64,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"></div>
+    <div id="cheer-chick" class="cheer-member" aria-hidden="true"><svg height="30" shape-rendering="crispEdges" viewbox="0 0 11 10" width="32">
+<rect fill="#4a3447" height="1" width="3" x="4" y="0"></rect>
+<rect fill="#4a3447" height="1" width="2" x="2" y="1"></rect>
+<rect fill="#ffe169" height="1" width="3" x="4" y="1"></rect>
+<rect fill="#4a3447" height="1" width="2" x="7" y="1"></rect>
+<rect fill="#4a3447" height="5" width="1" x="1" y="2"></rect>
+<rect fill="#ffe169" height="5" width="7" x="2" y="2"></rect>
+<rect fill="#fff3b0" height="1" width="2" x="3" y="2"></rect>
+<rect fill="#4a3447" height="5" width="1" x="9" y="2"></rect>
+<rect fill="#4a3447" height="1" width="1" x="3" y="4"></rect>
+<rect fill="#4a3447" height="1" width="1" x="7" y="4"></rect>
+<rect fill="#ff9e44" height="1" width="1" x="5" y="4"></rect>
+<rect fill="#ff99c8" height="1" width="1" x="2" y="5"></rect>
+<rect fill="#ff99c8" height="1" width="1" x="8" y="5"></rect>
+<rect fill="#4a3447" height="1" width="7" x="2" y="7"></rect>
+<rect fill="#ff9e44" height="1" width="1" x="3" y="8"></rect>
+<rect fill="#ff9e44" height="1" width="1" x="7" y="8"></rect>
+</svg></div>
+    <div id="cheer-bear" class="cheer-member" aria-hidden="true"><svg height="32" shape-rendering="crispEdges" viewbox="0 0 12 11" width="36">
+<rect fill="#4a3447" height="1" width="2" x="1" y="0"></rect>
+<rect fill="#4a3447" height="1" width="2" x="9" y="0"></rect>
+<rect fill="#4a3447" height="2" width="1" x="0" y="1"></rect>
+<rect fill="#d9a077" height="2" width="2" x="1" y="1"></rect>
+<rect fill="#4a3447" height="1" width="6" x="3" y="1"></rect>
+<rect fill="#d9a077" height="2" width="2" x="9" y="1"></rect>
+<rect fill="#4a3447" height="2" width="1" x="11" y="1"></rect>
+<rect fill="#d9a077" height="6" width="10" x="1" y="2"></rect>
+<rect fill="#4a3447" height="5" width="1" x="1" y="3"></rect>
+<rect fill="#4a3447" height="5" width="1" x="10" y="3"></rect>
+<rect fill="#4a3447" height="1" width="1" x="3" y="4"></rect>
+<rect fill="#4a3447" height="1" width="1" x="8" y="4"></rect>
+<rect fill="#fff6e8" height="2" width="4" x="4" y="5"></rect>
+<rect fill="#4a3447" height="1" width="2" x="5" y="5"></rect>
+<rect fill="#ff99c8" height="1" width="1" x="2" y="5"></rect>
+<rect fill="#ff99c8" height="1" width="1" x="9" y="5"></rect>
+<rect fill="#4a3447" height="1" width="8" x="2" y="8"></rect>
+</svg></div>
+    <div id="game-container">
+      <!-- 画面上部HUD：ライフ(💗×3)・レベル表示・スコア表示・リトライボタン -->
+      <div id="hud">
+        <div class="hud-left">
+          <div id="heart-icons" class="heart-icons" aria-label="ライフ">
+            <!-- JSで3つのドット絵ハートSVGを生成 -->
+          </div>
+          <div class="level-box">LV:<span id="level-value">1</span></div>
+          <div class="score-box">SCORE:<span id="score-value">0</span></div>
+        </div>
+        <button id="hud-retry-btn" class="hud-btn" type="button">リトライ</button>
+      </div>
+
+      <!-- 描画用Canvas (400x600) -->
+      <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+      <!-- スタート / ゲームオーバー / クリア オーバーレイ -->
+      <div id="overlay">
+        <div class="pixel-dialog">
+          <div id="dialog-badge" class="dialog-badge">PIXEL DIARY</div>
+
+          <!-- ひよこ＆くまのドット絵マスコット（インラインSVG） -->
+          <div class="mascot-row" aria-hidden="true">
+            <!-- ミニひよこ -->
+            <svg width="32" height="30" viewBox="0 0 11 10" shape-rendering="crispEdges">
+              <rect x="4" y="0" width="3" height="1" fill="#4a3447"/>
+              <rect x="2" y="1" width="2" height="1" fill="#4a3447"/>
+              <rect x="4" y="1" width="3" height="1" fill="#ffe169"/>
+              <rect x="7" y="1" width="2" height="1" fill="#4a3447"/>
+              <rect x="1" y="2" width="1" height="5" fill="#4a3447"/>
+              <rect x="2" y="2" width="7" height="5" fill="#ffe169"/>
+              <rect x="3" y="2" width="2" height="1" fill="#fff3b0"/>
+              <rect x="9" y="2" width="1" height="5" fill="#4a3447"/>
+              <rect x="3" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="7" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="5" y="4" width="1" height="1" fill="#ff9e44"/>
+              <rect x="2" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="8" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="2" y="7" width="7" height="1" fill="#4a3447"/>
+              <rect x="3" y="8" width="1" height="1" fill="#ff9e44"/>
+              <rect x="7" y="8" width="1" height="1" fill="#ff9e44"/>
+            </svg>
+            <!-- ミニくま -->
+            <svg width="36" height="32" viewBox="0 0 12 11" shape-rendering="crispEdges">
+              <rect x="1" y="0" width="2" height="1" fill="#4a3447"/>
+              <rect x="9" y="0" width="2" height="1" fill="#4a3447"/>
+              <rect x="0" y="1" width="1" height="2" fill="#4a3447"/>
+              <rect x="1" y="1" width="2" height="2" fill="#d9a077"/>
+              <rect x="3" y="1" width="6" height="1" fill="#4a3447"/>
+              <rect x="9" y="1" width="2" height="2" fill="#d9a077"/>
+              <rect x="11" y="1" width="1" height="2" fill="#4a3447"/>
+              <rect x="1" y="2" width="10" height="6" fill="#d9a077"/>
+              <rect x="1" y="3" width="1" height="5" fill="#4a3447"/>
+              <rect x="10" y="3" width="1" height="5" fill="#4a3447"/>
+              <rect x="3" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="8" y="4" width="1" height="1" fill="#4a3447"/>
+              <rect x="4" y="5" width="4" height="2" fill="#fff6e8"/>
+              <rect x="5" y="5" width="2" height="1" fill="#4a3447"/>
+              <rect x="2" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="9" y="5" width="1" height="1" fill="#ff99c8"/>
+              <rect x="2" y="8" width="8" height="1" fill="#4a3447"/>
+            </svg>
+          </div>
+
+          <div id="overlay-title">パステル ブロック崩し</div>
+          <div id="overlay-sub">
+            矢印キー（← / →）や下のボタンで操作<br>
+            かわいいブロックをぜんぶ消そう！<br><br><span class="thankyou-message">お仕事の合間にどうぞ ^_^</span>
+          </div>
+          <button id="action-btn" class="main-btn" type="button">スタート</button>
+          <div class="control-hint">※ ドラッグ・タッチ操作にも対応</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- スマホ向け左右移動ボタン -->
+    <div id="mobile-controls" aria-label="移動コントローラー">
+      <button id="btn-left" class="ctrl-btn" type="button" aria-label="左へ移動">
+        ◀ <span class="ctrl-label">ひだり</span>
+      </button>
+      <button id="btn-right" class="ctrl-btn" type="button" aria-label="右へ移動">
+        <span class="ctrl-label">みぎ</span> ▶
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ==========================================
+      // DOM要素と基本定数
+      // ==========================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const heartIconsEl = document.getElementById('heart-icons');
+      const levelEl = document.getElementById('level-value');
+      const scoreEl = document.getElementById('score-value');
+      const overlay = document.getElementById('overlay');
+      const dialogBadge = document.getElementById('dialog-badge');
+      const overlayTitle = document.getElementById('overlay-title');
+      const overlaySub = document.getElementById('overlay-sub');
+      const actionBtn = document.getElementById('action-btn');
+      const hudRetryBtn = document.getElementById('hud-retry-btn');
+      const btnLeft = document.getElementById('btn-left');
+      const btnRight = document.getElementById('btn-right');
+
+      const WIDTH = canvas.width;   // 400
+      const HEIGHT = canvas.height; // 600
+      const HUD_HEIGHT = 52;
+      const MAX_LIVES = 3;
+
+      // カラーパレット定義（イラスト準拠）
+      const COLORS = {
+        creamBg: '#FFF6E8',
+        outline: '#4A3447',
+        lavender: '#D4B5F7',
+        lavenderLight: '#EBE0FF',
+        lavenderBorder: '#D3B3F6',
+        lavenderPale: '#F2E5FF',
+        mintSoft: '#C7EBD9',
+        pink: '#FF99C8',
+        pinkLight: '#FFC4E1',
+        peach: '#FFD1A9',
+        peachLight: '#FFE8D4',
+        mint: '#A8E6CF',
+        mintLight: '#D4F5E9',
+        chickYellow: '#FFE169',
+        chickLight: '#FFF3B0',
+        bearBrown: '#D9A077',
+        bearLight: '#F0CBB0',
+        sparkle: '#FFD166',
+        heartSoft: '#FF94C2'
+      };
+
+      // ドット絵ハートSVGテンプレート（ライフ表示用）
+      const HEART_SVG_HTML = `
+        <svg class="heart-svg" width="16" height="14" viewBox="0 0 10 9" shape-rendering="crispEdges">
+          <rect x="2" y="0" width="2" height="1" fill="#4a3447"/>
+          <rect x="6" y="0" width="2" height="1" fill="#4a3447"/>
+          <rect x="1" y="1" width="1" height="1" fill="#4a3447"/>
+          <rect x="2" y="1" width="2" height="1" fill="#ffc4e1"/>
+          <rect x="4" y="1" width="2" height="1" fill="#4a3447"/>
+          <rect x="6" y="1" width="2" height="1" fill="#ff99c8"/>
+          <rect x="8" y="1" width="1" height="1" fill="#4a3447"/>
+          <rect x="0" y="2" width="1" height="3" fill="#4a3447"/>
+          <rect x="1" y="2" width="8" height="2" fill="#ff99c8"/>
+          <rect x="2" y="2" width="1" height="1" fill="#ffffff"/>
+          <rect x="9" y="2" width="1" height="3" fill="#4a3447"/>
+          <rect x="1" y="4" width="8" height="1" fill="#ff80ba"/>
+          <rect x="1" y="5" width="1" height="1" fill="#4a3447"/>
+          <rect x="2" y="5" width="6" height="1" fill="#ff80ba"/>
+          <rect x="8" y="5" width="1" height="1" fill="#4a3447"/>
+          <rect x="2" y="6" width="1" height="1" fill="#4a3447"/>
+          <rect x="3" y="6" width="4" height="1" fill="#ff80ba"/>
+          <rect x="7" y="6" width="1" height="1" fill="#4a3447"/>
+          <rect x="3" y="7" width="1" height="1" fill="#4a3447"/>
+          <rect x="4" y="7" width="2" height="1" fill="#ff80ba"/>
+          <rect x="6" y="7" width="1" height="1" fill="#4a3447"/>
+          <rect x="4" y="8" width="2" height="1" fill="#4a3447"/>
+        </svg>
+      `;
+
+      // ==========================================
+      // Web Audio API 8bitチップチューン効果音エンジン
+      // ==========================================
+      class ChiptuneSound {
+        constructor() {
+          this.ctx = null;
+        }
+
+        // ユーザー操作時にAudioContextを初期化・再開
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (err) {
+            console.warn('Web Audio API init error:', err);
+          }
+        }
+
+        // レトロ8bit風の単音再生
+        playNote(freq, type, duration, volume = 0.1, freqEnd = null, delay = 0) {
+          if (!this.ctx) return;
+          try {
+            const start = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, start);
+            if (freqEnd !== null) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(1,freqEnd), start+duration);
+            }
+            gain.gain.setValueAtTime(volume,start);
+            gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(start); osc.stop(start+duration);
+          } catch(err) { console.warn(err); }
+        }
+      }
+      const sound = new ChiptuneSound();
+      let level=1, score=0, lives=MAX_LIVES, state='ready', blocks=[], particles=[];
+      let paddle={x:155,y:555,w:90,h:14}, ball={x:200,y:540,vx:3,vy:-4,r:6};
+      const keys={left:false,right:false};
+      const palette=[COLORS.pink,COLORS.lavender,COLORS.mint,COLORS.peach,COLORS.chickYellow,COLORS.bearBrown];
+      function hud(){
+        levelEl.textContent=level; scoreEl.textContent=score;
+        heartIconsEl.innerHTML=HEART_SVG_HTML.repeat(MAX_LIVES);
+        [...heartIconsEl.children].forEach((el,i)=>el.classList.toggle('lost',i>=lives));
+      }
+      function resetBall(){paddle.w=Math.max(58,90-(level-1)*5); paddle.x=(WIDTH-paddle.w)/2; ball.x=WIDTH/2;ball.y=paddle.y-12; const speed=Math.min(8,4.7+(level-1)*0.5);ball.vx=speed*0.55;ball.vy=-speed*Math.sqrt(1-0.55**2);}
+      function makeBlocks(){blocks=[]; particles=[];const rows=Math.min(8,4+level);for(let r=0;r<rows;r++)for(let c=0;c<7;c++)blocks.push({x:13+c*54,y:76+r*30,w:50,h:25,color:palette[r%palette.length],kind:(r+c)%7===0?'chick':(r+c)%7===3?'bear':'plain'});}
+      function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+      function draw(){rect(0,0,WIDTH,HEIGHT,COLORS.creamBg);for(let y=60;y<HEIGHT;y+=16)for(let x=8;x<WIDTH;x+=16)rect(x,y,2,2,COLORS.lavenderPale);
+        for(const b of blocks){rect(b.x,b.y,b.w,b.h,COLORS.outline);rect(b.x+2,b.y+2,b.w-4,b.h-4,b.color);rect(b.x+4,b.y+4,b.w-8,3,'#ffffff88');if(b.kind!=='plain'){let x=b.x+19,y=b.y+7; if(b.kind==='bear'){rect(x-3,y-3,5,5,COLORS.outline);rect(x+10,y-3,5,5,COLORS.outline);}rect(x-2,y,16,12,COLORS.outline);rect(x,y+2,12,8,b.kind==='bear'?COLORS.bearBrown:COLORS.chickYellow);rect(x+2,y+4,2,2,COLORS.outline);rect(x+8,y+4,2,2,COLORS.outline);rect(x+5,y+7,3,2,b.kind==='bear'?COLORS.outline:'#ff9e44');}}
+        rect(paddle.x,paddle.y,paddle.w,paddle.h,COLORS.outline);rect(paddle.x+2,paddle.y+2,paddle.w-4,paddle.h-4,COLORS.pink);rect(paddle.x+5,paddle.y+3,paddle.w-10,3,COLORS.pinkLight);
+        rect(ball.x-6,ball.y-4,12,8,COLORS.outline);rect(ball.x-4,ball.y-6,8,12,COLORS.outline);rect(ball.x-4,ball.y-4,8,8,COLORS.chickYellow);rect(ball.x-3,ball.y-3,3,3,'#fff');
+        for(const p of particles)rect(p.x,p.y,3,3,p.color);
+      }
+      function show(title,sub,label,badge){overlayTitle.textContent=title;overlaySub.innerHTML=sub;actionBtn.textContent=label;dialogBadge.textContent=badge;overlay.classList.remove('hidden');}
+      function start(){sound.init();level=1;score=0;lives=MAX_LIVES;makeBlocks();resetBall();hud();state='playing';overlay.classList.add('hidden');}
+      function advance(){level++;makeBlocks();resetBall();hud();state='playing';overlay.classList.add('hidden');}
+      function move(x){paddle.x=Math.max(0,Math.min(WIDTH-paddle.w,x));}
+      function update(dt){if(state!=='playing')return;if(keys.left)move(paddle.x-6*dt);if(keys.right)move(paddle.x+6*dt);
+        const steps=Math.max(1,Math.ceil(dt*2));for(let i=0;i<steps;i++){let oldX=ball.x,oldY=ball.y;ball.x+=ball.vx*dt/steps;ball.y+=ball.vy*dt/steps;
+          if(ball.x<ball.r){ball.x=ball.r;ball.vx=Math.abs(ball.vx);}if(ball.x>WIDTH-ball.r){ball.x=WIDTH-ball.r;ball.vx=-Math.abs(ball.vx);}if(ball.y<HUD_HEIGHT+ball.r){ball.y=HUD_HEIGHT+ball.r;ball.vy=Math.abs(ball.vy);}
+          if(ball.vy>0&&oldY+ball.r<=paddle.y&&ball.y+ball.r>=paddle.y&&ball.x+ball.r>=paddle.x&&ball.x-ball.r<=paddle.x+paddle.w){let t=Math.max(-1,Math.min(1,(ball.x-paddle.x-paddle.w/2)/(paddle.w/2)));let speed=Math.hypot(ball.vx,ball.vy);ball.vx=speed*Math.sin(t*1.05);ball.vy=-speed*Math.cos(t*1.05);ball.y=paddle.y-ball.r;sound.playNote(440,'square',0.07,0.04,650);}
+          const hit=blocks.findIndex(b=>ball.x+ball.r>b.x&&ball.x-ball.r<b.x+b.w&&ball.y+ball.r>b.y&&ball.y-ball.r<b.y+b.h);if(hit>=0){let b=blocks.splice(hit,1)[0];if(oldY+ball.r<=b.y||oldY-ball.r>=b.y+b.h){ball.vy=-ball.vy;ball.y=oldY;}else{ball.vx=-ball.vx;ball.x=oldX;}score+=10;hud();sound.playNote(660,'square',0.09,0.04,880);for(let j=0;j<8;j++)particles.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:22,color:b.color});if(!blocks.length){state='clear';show('ステージクリア！','ぜんぶ消せたよ！<br>スコア：'+score+'<br><br><span class="thankyou-message">ありがとうございました ^_^</span>','次のレベル','CLEAR!');return;}}
+          if(ball.y-ball.r>HEIGHT){lives--;hud();sound.playNote(220,'triangle',0.25,0.08,90);if(lives<=0){state='over';show('ゲームオーバー','スコア<br><span class="final-score-pill">'+score+'</span><br><br><span class="thankyou-message">ありがとうございました ^_^</span>','もう一度','GAME OVER');}else{resetBall();state='serve';show('もう一度！','残りライフ：'+lives,'つづける','TRY AGAIN');}return;}
+        }particles=particles.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;return p.life>0;});
+      }
+      actionBtn.addEventListener('click',()=>{sound.init();if(state==='clear')advance();else if(state==='serve'){state='playing';overlay.classList.add('hidden');}else start();});hudRetryBtn.addEventListener('click',start);
+      window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();keys[e.key==='ArrowLeft'?'left':'right']=true;}});window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')keys[e.key==='ArrowLeft'?'left':'right']=false;});
+      function bindButton(el,key){el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);keys[key]=true;el.classList.add('pressed');});for(const event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,()=>{keys[key]=false;el.classList.remove('pressed');});}bindButton(btnLeft,'left');bindButton(btnRight,'right');window.addEventListener('blur',()=>{keys.left=keys.right=false;btnLeft.classList.remove('pressed');btnRight.classList.remove('pressed');});
+      function drag(e){const r=canvas.getBoundingClientRect();move((e.clientX-r.left)*WIDTH/r.width-paddle.w/2);}canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);drag(e);});canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')drag(e);});
+      makeBlocks();resetBall();hud();draw();let last=0;function frame(t){const dt=last?Math.min(2,(t-last)/16.667):1;last=t;update(dt);draw();requestAnimationFrame(frame);}requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
